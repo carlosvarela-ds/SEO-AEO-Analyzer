@@ -5,12 +5,7 @@
   "description": "Analyzes on-page SEO, keywords, hreflang alternates, and Answer Engine Optimization (AEO) signals directly from your toolbar.",
   "permissions": [
     "activeTab",
-    "scripting",
-    "tabs"
-  ],
-  "host_permissions": [
-    "*://*.docusign.com/*",
-    "<all_urls>"
+    "scripting"
   ],
   "action": {
     "default_popup": "popup.html",

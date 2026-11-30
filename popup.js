@@ -1,6 +1,27 @@
 let currentTabId = null;
 let currentTabUrl = '';
 
+function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch (e) { }
+  return '';
+}
+
 function getLanguageName(code) {
   if (!code) return '';
   const lower = code.toLowerCase().trim();
@@ -691,8 +712,8 @@ function displayData(data) {
   // Overview Tab
   document.getElementById('title').textContent = data.title || "Missing";
   document.getElementById('description').textContent = data.description || "Missing";
-  document.getElementById('canonical').innerHTML = data.canonical !== "Missing" ? `<span class="value">${data.canonical}</span>` : `<span class="missing">Missing</span>`;
-  document.getElementById('robots').innerHTML = data.robots !== "Missing" ? `<span class="success">${data.robots}</span>` : `<span class="missing">Missing</span>`;
+  document.getElementById('canonical').innerHTML = data.canonical !== "Missing" ? `<span class="value">${escapeHtml(data.canonical)}</span>` : `<span class="missing">Missing</span>`;
+  document.getElementById('robots').innerHTML = data.robots !== "Missing" ? `<span class="success">${escapeHtml(data.robots)}</span>` : `<span class="missing">Missing</span>`;
 
   const titleCountEl = document.getElementById('title-count');
   if (data.title) {
@@ -710,7 +731,7 @@ function displayData(data) {
 
   const schemaContainer = document.getElementById('schema-overview-container');
   if (data.schemas && data.schemas.length > 0) {
-    let badges = data.schemas.map(type => `<span style="background:#e8e4ff; color:#4b00ff; padding:4px 8px; border-radius:4px; font-size:0.75rem; font-weight:600; margin-right:6px; display:inline-block; margin-top:6px;">${type}</span>`).join('');
+    let badges = data.schemas.map(type => `<span style="background:#e8e4ff; color:#4b00ff; padding:4px 8px; border-radius:4px; font-size:0.75rem; font-weight:600; margin-right:6px; display:inline-block; margin-top:6px;">${escapeHtml(type)}</span>`).join('');
     schemaContainer.innerHTML = `
       <div class="layout-card">
         <span class="label">Detected Schemas</span>
@@ -729,10 +750,11 @@ function displayData(data) {
   if (data.headings && data.headings.length > 0) {
     let headingsHtml = '';
     data.headings.forEach(h => {
+      const safeTag = escapeHtml(h.tag);
       headingsHtml += `
-        <div class="heading-row indent-${h.tag}">
-          <div class="h-badge">&lt;${h.tag}&gt;</div>
-          <div class="h-text">${h.text}</div>
+        <div class="heading-row indent-${safeTag}">
+          <div class="h-badge">&lt;${safeTag}&gt;</div>
+          <div class="h-text">${escapeHtml(h.text)}</div>
         </div>
       `;
     });
@@ -760,7 +782,11 @@ function displayData(data) {
   document.getElementById('og-description').textContent = data.ogDescription;
   const imgContainer = document.getElementById('og-image-container');
   if (data.ogImage !== "Missing") {
-    imgContainer.innerHTML = `<div class="value-box" style="margin-bottom: 5px; font-size: 0.75rem;">${data.ogImage}</div><img src="${data.ogImage}" style="max-width: 100%; height: auto; border-radius: 6px; border: 1px solid #e1e1e1; margin-top: 8px;" alt="OG Image Preview" />`;
+    const safeOgImage = sanitizeUrl(data.ogImage);
+    const ogPreviewImg = safeOgImage
+      ? `<img src="${escapeHtml(safeOgImage)}" style="max-width: 100%; height: auto; border-radius: 6px; border: 1px solid #e1e1e1; margin-top: 8px;" alt="OG Image Preview" />`
+      : '';
+    imgContainer.innerHTML = `<div class="value-box" style="margin-bottom: 5px; font-size: 0.75rem;">${escapeHtml(data.ogImage)}</div>${ogPreviewImg}`;
   } else {
     imgContainer.innerHTML = '<span class="missing">Missing</span>';
   }
@@ -778,14 +804,14 @@ function displayData(data) {
   // Populate Locale Detail in Languages tab
   if (localeDetailContainer) {
     if (currentLocale) {
-      const srcBadge = data.localeSource ? `<span style="font-size:0.7rem; color:#888; margin-top:2px; display:block;">Source: ${data.localeSource}</span>` : '';
+      const srcBadge = data.localeSource ? `<span style="font-size:0.7rem; color:#888; margin-top:2px; display:block;">Source: ${escapeHtml(data.localeSource)}</span>` : '';
       localeDetailContainer.innerHTML = `
         <div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <span style="background:#e8e4ff; color:#4b00ff; padding:3px 8px; border-radius:5px; font-weight:700; font-size:0.8rem;">
-              ${displayCurrentLocale}
+              ${escapeHtml(displayCurrentLocale)}
             </span>
-            <span style="font-size:0.75rem; font-weight:600; color:#1e064b;">${humanCurrentLocale}</span>
+            <span style="font-size:0.75rem; font-weight:600; color:#1e064b;">${escapeHtml(humanCurrentLocale)}</span>
           </div>
           ${srcBadge}
         </div>
@@ -929,21 +955,26 @@ function displayData(data) {
         badgeHtml += '<span class="badge-default">FALLBACK</span>';
       }
 
+      const safeHref = sanitizeUrl(item.href);
+      const safeHrefEsc = escapeHtml(safeHref || item.href);
+      const safeLangCode = escapeHtml(langCode);
+      const safeHumanName = escapeHtml(humanName);
+
       cardsHtml += `
-        <div class="lang-item-card ${isCurrent ? 'is-current' : ''}" data-search="${langCode} ${humanName} ${item.href}">
+        <div class="lang-item-card ${isCurrent ? 'is-current' : ''}" data-search="${safeLangCode} ${safeHumanName} ${safeHrefEsc}">
           <div class="lang-item-header">
             <div class="lang-item-info">
-              <span class="lang-tag-pill ${isDefault ? 'is-default' : ''}">${langCode}</span>
-              <span class="lang-human-name">${humanName}</span>
+              <span class="lang-tag-pill ${isDefault ? 'is-default' : ''}">${safeLangCode}</span>
+              <span class="lang-human-name">${safeHumanName}</span>
               ${badgeHtml}
             </div>
             <div class="lang-item-actions">
-              <button class="icon-btn copy-url-btn" data-url="${item.href}" title="Copy URL">Copy</button>
-              <button class="icon-btn switch-tab-btn" data-url="${item.href}" title="Navigate active tab to this language">Open ↗</button>
+              <button class="icon-btn copy-url-btn" data-url="${safeHrefEsc}" title="Copy URL">Copy</button>
+              ${safeHref ? `<button class="icon-btn switch-tab-btn" data-url="${safeHrefEsc}" title="Navigate active tab to this language">Open ↗</button>` : ''}
             </div>
           </div>
           <div class="lang-item-url">
-            <a href="${item.href}" target="_blank" rel="noopener noreferrer">${item.href}</a>
+            ${safeHref ? `<a href="${safeHrefEsc}" target="_blank" rel="noopener noreferrer">${safeHrefEsc}</a>` : `<span>${safeHrefEsc}</span>`}
           </div>
         </div>
       `;
@@ -1017,7 +1048,7 @@ function renderScorecard(containerId, title, scoreData) {
 
   let html = `
     <div class="aeo-score-summary">
-      <div class="aeo-score-label">${title}</div>
+      <div class="aeo-score-label">${escapeHtml(title)}</div>
       <div class="aeo-score-big" style="color:${totalColor};">${scoreData.score}/100</div>
     </div>
   `;
@@ -1030,7 +1061,7 @@ function renderScorecard(containerId, title, scoreData) {
       <div class="aeo-category" data-idx="${index}">
         <button class="aeo-cat-header" type="button" aria-expanded="false" aria-controls="${checksId}">
           <span>
-            <span class="aeo-cat-name">${category.name}</span>
+            <span class="aeo-cat-name">${escapeHtml(category.name)}</span>
             <span class="aeo-cat-sub">${passed}/5 checks passed</span>
           </span>
           <span class="aeo-cat-right">
@@ -1047,7 +1078,7 @@ function renderScorecard(containerId, title, scoreData) {
               <span class="aeo-check-icon" style="color:${check.pass ? '#008f39' : '#c5221f'};" aria-hidden="true">
                 ${check.pass ? '✓' : '✗'}
               </span>
-              <span>${check.label}</span>
+              <span>${escapeHtml(check.label)}</span>
             </div>
           `).join('')}
         </div>
@@ -1109,10 +1140,11 @@ function renderKeywordsData(data) {
 
     let html = '';
     items.forEach(item => {
+      const safeWord = escapeHtml(item.word);
       html += `
-        <div class="kw-row" data-search="${item.word.toLowerCase()}">
+        <div class="kw-row" data-search="${escapeHtml(item.word.toLowerCase())}">
           <div class="kw-main">
-            <span class="kw-word">${item.word}</span>
+            <span class="kw-word">${safeWord}</span>
             <div class="kw-badges">
               <span class="kw-tag-badge ${item.inTitle ? 'present' : 'absent'}" title="${item.inTitle ? 'Present in <title>' : 'Missing in <title>'}">Title</span>
               <span class="kw-tag-badge ${item.inDesc ? 'present' : 'absent'}" title="${item.inDesc ? 'Present in Meta Description' : 'Missing in Meta Description'}">Desc</span>
@@ -1195,7 +1227,7 @@ function renderKeywordsData(data) {
     targetResult.innerHTML = `
       <div style="background:#f9f7f5; border:1px solid #e1e1e1; border-radius:8px; padding:10px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
-          <strong style="color:#1e064b; font-size:0.85rem;">"${val}"</strong>
+          <strong style="color:#1e064b; font-size:0.85rem;">"${escapeHtml(val)}"</strong>
           <div>${densityBadge}</div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
@@ -1245,24 +1277,34 @@ function exportReport() {
   const scoreCategories = (scoreData) => scoreData.categories.map(category => `
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <strong style="color:#1e064b;">${category.name}</strong>
+        <strong style="color:#1e064b;">${escapeHtml(category.name)}</strong>
         <strong style="color:${catColor(category.score)}; font-size:1.1rem;">${category.score}/20</strong>
       </div>
       ${category.checks.map(check => `
         <div class="aeo-check-row">
           <span style="color:${check.pass ? '#00c853' : '#d93025'}; font-weight:bold;">${check.pass ? '✓' : '✗'}</span>
-          <span style="color:${check.pass ? '#1e064b' : '#888'};">${check.label}</span>
+          <span style="color:${check.pass ? '#1e064b' : '#888'};">${escapeHtml(check.label)}</span>
         </div>
       `).join('')}
     </div>
   `).join('');
+
+  const safePageUrl = sanitizeUrl(data.url);
+  const safePageUrlEsc = escapeHtml(safePageUrl || data.url || '');
+  const safeTitleEsc = escapeHtml(data.title || 'Missing');
+  const safeDescEsc = escapeHtml(data.description || 'Missing');
+  const safeCanonicalEsc = escapeHtml(data.canonical || 'Missing');
+  const safeRobotsEsc = escapeHtml(data.robots || 'Missing');
+  const safeLangEsc = escapeHtml(data.lang || 'N/A');
+  const safeLangNameEsc = escapeHtml(getLanguageName(data.lang));
+  const safeLocaleSourceEsc = escapeHtml(data.localeSource || 'N/A');
 
   const content = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SEO / AEO Report — ${pageTitle}</title>
+  <title>SEO / AEO Report — ${escapeHtml(pageTitle)}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e064b; background: #f9f7f5; }
@@ -1298,9 +1340,9 @@ function exportReport() {
   <div class="header-banner">
     ${logo}
     <div class="report-title">SEO & AEO Analysis Report</div>
-    <div class="meta-line"><strong>URL:</strong> <a href="${data.url}">${data.url}</a></div>
-    <div class="meta-line"><strong>Page Title:</strong> ${data.title || 'N/A'}</div>
-    <div class="meta-line"><strong>Detected Locale:</strong> ${data.lang || 'N/A'} (${getLanguageName(data.lang)}) &bull; <strong>Source:</strong> ${data.localeSource || 'N/A'} &bull; <strong>Generated:</strong> ${exportDate}</div>
+    <div class="meta-line"><strong>URL:</strong> ${safePageUrl ? `<a href="${safePageUrlEsc}">${safePageUrlEsc}</a>` : safePageUrlEsc}</div>
+    <div class="meta-line"><strong>Page Title:</strong> ${escapeHtml(data.title || 'N/A')}</div>
+    <div class="meta-line"><strong>Detected Locale:</strong> ${safeLangEsc} (${safeLangNameEsc}) &bull; <strong>Source:</strong> ${safeLocaleSourceEsc} &bull; <strong>Generated:</strong> ${escapeHtml(exportDate)}</div>
   </div>
 
   <div class="container">
@@ -1320,26 +1362,26 @@ function exportReport() {
       <p style="font-size:0.82rem; color:#666; margin:0 0 12px;">Checklist scores are directional page audits, not search-ranking predictions.</p>
       <div class="card">
         <div class="label">Meta Title (${data.title ? data.title.length : 0} chars)</div>
-        <div class="value">${data.title || 'Missing'}</div>
+        <div class="value">${safeTitleEsc}</div>
       </div>
       <div class="card">
         <div class="label">Meta Description (${data.description ? data.description.length : 0} chars)</div>
-        <div class="value">${data.description || 'Missing'}</div>
+        <div class="value">${safeDescEsc}</div>
       </div>
       <div class="grid-2">
         <div class="card">
           <div class="label">Canonical Link</div>
-          <div class="value" style="font-size:0.85rem;">${data.canonical}</div>
+          <div class="value" style="font-size:0.85rem;">${safeCanonicalEsc}</div>
         </div>
         <div class="card">
           <div class="label">Robots Tag</div>
-          <div class="value">${data.robots}</div>
+          <div class="value">${safeRobotsEsc}</div>
         </div>
       </div>
       ${data.schemas && data.schemas.length > 0 ? `
       <div class="card">
         <div class="label">Detected Schemas</div>
-        <div>${data.schemas.map(s => `<span style="background:#e8e4ff; color:#4b00ff; padding:3px 7px; border-radius:4px; font-size:0.75rem; font-weight:700; margin-right:6px; display:inline-block; margin-top:4px;">${s}</span>`).join('')}</div>
+        <div>${data.schemas.map(s => `<span style="background:#e8e4ff; color:#4b00ff; padding:3px 7px; border-radius:4px; font-size:0.75rem; font-weight:700; margin-right:6px; display:inline-block; margin-top:4px;">${escapeHtml(s)}</span>`).join('')}</div>
       </div>` : ''}
     </div>
 
@@ -1374,7 +1416,7 @@ function exportReport() {
           <tbody>
             ${data.keywordsData.topSingles.slice(0, 15).map(k => `
               <tr>
-                <td><strong>${k.word}</strong></td>
+                <td><strong>${escapeHtml(k.word)}</strong></td>
                 <td>${k.count}×</td>
                 <td>${k.density}%</td>
                 <td>
@@ -1396,7 +1438,7 @@ function exportReport() {
       <div class="section-title">Headings Hierarchy</div>
       <div class="card">
         ${data.headings && data.headings.length > 0
-          ? data.headings.map(h => `<div class="heading-row indent-${h.tag}"><span class="h-badge">&lt;${h.tag}&gt;</span><span>${h.text}</span></div>`).join('')
+          ? data.headings.map(h => `<div class="heading-row indent-${escapeHtml(h.tag)}"><span class="h-badge">&lt;${escapeHtml(h.tag)}&gt;</span><span>${escapeHtml(h.text)}</span></div>`).join('')
           : '<span>No headings found.</span>'
         }
       </div>
@@ -1440,13 +1482,16 @@ function exportReport() {
             </tr>
           </thead>
           <tbody>
-            ${data.languages.map(l => `
+            ${data.languages.map(l => {
+              const lHref = sanitizeUrl(l.href);
+              const lHrefEsc = escapeHtml(lHref || l.href);
+              return `
               <tr>
-                <td><span style="background:#e8e4ff; color:#4b00ff; padding:2px 6px; border-radius:4px; font-weight:700; font-size:0.75rem;">${l.lang.toUpperCase()}</span></td>
-                <td>${getLanguageName(l.lang)}</td>
-                <td><a href="${l.href}" style="color:#4b00ff; text-decoration:none; font-size:0.8rem;">${l.href}</a></td>
-              </tr>
-            `).join('')}
+                <td><span style="background:#e8e4ff; color:#4b00ff; padding:2px 6px; border-radius:4px; font-weight:700; font-size:0.75rem;">${escapeHtml(l.lang.toUpperCase())}</span></td>
+                <td>${escapeHtml(getLanguageName(l.lang))}</td>
+                <td>${lHref ? `<a href="${lHrefEsc}" style="color:#4b00ff; text-decoration:none; font-size:0.8rem;">${lHrefEsc}</a>` : `<span style="font-size:0.8rem;">${lHrefEsc}</span>`}</td>
+              </tr>`;
+            }).join('')}
           </tbody>
         </table>` : '<span>No hreflang alternate tags found on this page.</span>'}
       </div>
@@ -1491,49 +1536,3 @@ function downloadFile(filename, content, mimeType) {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
-
-// QA: run window._qaTest() in DevTools console
-window._qaTest = function () {
-  const results = [];
-  const pass = (label) => results.push({ label, ok: true });
-  const fail = (label, reason) => results.push({ label, ok: false, reason });
-
-  const tabs = ['overview', 'keywords', 'headings', 'links', 'images', 'social', 'languages', 'accessibility'];
-  tabs.forEach(id => {
-    document.getElementById(id) ? pass(`Tab content #${id} exists`) : fail(`Tab content #${id} exists`, 'element missing');
-  });
-
-  const tabBtns = document.querySelectorAll('.tab-btn');
-  tabBtns.length >= 8 ? pass('8+ tab buttons rendered') : fail('8+ tab buttons rendered', `only ${tabBtns.length} found`);
-
-  const aeoContainer = document.getElementById('aeo-categories');
-  aeoContainer ? pass('AEO container exists') : fail('AEO container exists', 'element missing');
-
-  const seoContainer = document.getElementById('seo-categories');
-  seoContainer ? pass('SEO score container exists') : fail('SEO score container exists', 'element missing');
-
-  const scoreTab = document.querySelector('.tab-btn[data-target="accessibility"]');
-  scoreTab && scoreTab.textContent.trim() === 'Scores'
-    ? pass('Combined score tab is labeled')
-    : fail('Combined score tab is labeled', 'expected Scores tab');
-
-  ['seo-overview-score', 'aeo-overview-score'].every(id => document.getElementById(id))
-    ? pass('SEO and AEO overview scores exist')
-    : fail('SEO and AEO overview scores exist', 'score element missing');
-
-  const exportBtn = document.getElementById('export-html');
-  exportBtn ? pass('Export button exists') : fail('Export button exists', 'missing');
-
-  const langSelector = document.getElementById('lang-selector');
-  langSelector ? pass('Language selector exists') : fail('Language selector exists', 'missing');
-
-  const passed = results.filter(r => r.ok).length;
-  const failed = results.filter(r => !r.ok);
-  console.group(`%c QA Results: ${passed}/${results.length} passed`, `color: ${failed.length ? '#d93025' : '#00c853'}; font-weight:bold;`);
-  results.forEach(r => {
-    if (r.ok) console.log(`%c ✓ ${r.label}`, 'color:#00c853');
-    else console.log(`%c ✗ ${r.label}: ${r.reason}`, 'color:#d93025');
-  });
-  console.groupEnd();
-  return { passed, total: results.length, failed };
-};
