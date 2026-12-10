@@ -728,38 +728,47 @@
         grid-template-columns: 1fr 1fr;
       }
     }
-    @media (prefers-color-scheme: dark) {
-      html, body, .tab-content {
-        background-color: #151923;
-        color: #edf0f7;
-      }
-      header {
-        background: #11131a;
-      }
-      .layout-card, .skel-card, .aeo-score-summary, .aeo-category, .score-overview-card {
-        background: #202532;
-        border-color: #353d4d;
-        box-shadow: none;
-      }
-      .label, .stat-box .stat-label, .aeo-cat-name, .score-overview-head, .scores-section-title,
-      .kw-word, .lang-human-name, .h-text, .value, .aeo-check-row div[style*="color"] {
-        color: #edf0f7 !important;
-      }
-      .value-box, .search-input, .kw-view-toggle {
-        background: #191e29;
-        border-color: #3a4354;
-        color: #edf0f7;
-      }
-      .search-input::placeholder, .recommended, .aeo-cat-sub, .score-overview-note, .score-method-note {
-        color: #aab3c2;
-      }
-      .kw-row { border-color: #353d4d; }
-      .kw-row:hover { background: #272e3c; }
-      .lang-item-card { background: #191e29; border-color: #353d4d; }
-      .lang-item-card.is-current { background: #1b3028; }
-      .aeo-checks { border-color: #353d4d; }
-      .aeo-progress { background: #353d4d; }
+    /* Dark theme: applied only when <html data-theme="dark"> (set by theme.js). Light is the default. */
+    html[data-theme="dark"], html[data-theme="dark"] body, html[data-theme="dark"] .tab-content {
+      background-color: #151923;
+      color: #edf0f7;
     }
+    html[data-theme="dark"] header {
+      background: #11131a;
+    }
+    html[data-theme="dark"] .layout-card, html[data-theme="dark"] .skel-card, html[data-theme="dark"] .aeo-score-summary,
+    html[data-theme="dark"] .aeo-category, html[data-theme="dark"] .score-overview-card {
+      background: #202532;
+      border-color: #353d4d;
+      box-shadow: none;
+    }
+    html[data-theme="dark"] .label, html[data-theme="dark"] .stat-box .stat-label, html[data-theme="dark"] .aeo-cat-name,
+    html[data-theme="dark"] .score-overview-head, html[data-theme="dark"] .scores-section-title,
+    html[data-theme="dark"] .kw-word, html[data-theme="dark"] .lang-human-name, html[data-theme="dark"] .h-text,
+    html[data-theme="dark"] .value, html[data-theme="dark"] .aeo-check-row div[style*="color"] {
+      color: #edf0f7 !important;
+    }
+    html[data-theme="dark"] .value-box, html[data-theme="dark"] .search-input, html[data-theme="dark"] .kw-view-toggle {
+      background: #191e29;
+      border-color: #3a4354;
+      color: #edf0f7;
+    }
+    html[data-theme="dark"] .search-input::placeholder, html[data-theme="dark"] .recommended,
+    html[data-theme="dark"] .aeo-cat-sub, html[data-theme="dark"] .score-overview-note, html[data-theme="dark"] .score-method-note {
+      color: #aab3c2;
+    }
+    html[data-theme="dark"] .kw-row { border-color: #353d4d; }
+    html[data-theme="dark"] .kw-row:hover { background: #272e3c; }
+    html[data-theme="dark"] .lang-item-card { background: #191e29; border-color: #353d4d; }
+    html[data-theme="dark"] .lang-item-card.is-current { background: #1b3028; }
+    html[data-theme="dark"] .aeo-checks { border-color: #353d4d; }
+    html[data-theme="dark"] .aeo-progress { background: #353d4d; }
+
+    /* Theme toggle icon: moon shows in light mode (switch to dark), sun shows in dark mode (switch to light). */
+    .theme-toggle svg { width: 14px; height: 14px; display: block; }
+    .theme-toggle .icon-sun { display: none; }
+    html[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+    html[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -769,6 +778,7 @@
       }
     }
   </style>
+  <script src="theme.js"></script>
 </head>
 <body>
 
@@ -784,6 +794,10 @@
           <option value="">🌐 Loc</option>
         </select>
         <button id="export-html" class="header-btn" title="Export HTML Audit Report">Export</button>
+        <button id="theme-toggle" class="header-icon-btn theme-toggle" type="button" aria-label="Switch to dark theme" title="Switch to dark theme" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
+        </button>
       </div>
     </div>
     
@@ -1045,6 +1059,7 @@
     <div id="aeo-categories"></div>
   </div>
 
+  <script src="security.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

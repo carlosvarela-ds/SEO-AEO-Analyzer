@@ -1,20 +1,7 @@
 let currentTabId = null;
 let currentTabUrl = '';
 
-// Escape text before placing it in innerHTML. Page-controlled values must never be interpolated raw.
-function escHtml(v) {
-  return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-// Only http(s) URLs may be rendered as links or used for navigation. Returns '' otherwise.
-function safeHttpUrl(u) {
-  try {
-    const parsed = new URL(String(u || ''));
-    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') ? parsed.href : '';
-  } catch (e) {
-    return '';
-  }
-}
+// escHtml() and safeHttpUrl() come from security.js (loaded first).
 
 function getLanguageName(code) {
   if (!code) return '';
@@ -146,7 +133,16 @@ async function runAnalysis() {
       tab.url.includes('chrome.google.com/webstore')
     ));
 
-    if (isRestrictedUrl) {
+    // Only *.docusign.com pages are analyzed. Anything else is never injected into.
+    let isDocusignUrl = false;
+    try {
+      const host = new URL(tab.url || '').hostname.toLowerCase();
+      isDocusignUrl = host === 'docusign.com' || host.endsWith('.docusign.com');
+    } catch (e) {
+      isDocusignUrl = false;
+    }
+
+    if (isRestrictedUrl || !isDocusignUrl) {
       const oc = document.getElementById('overview-content');
       if (oc) oc.style.display = 'none';
       const skel = document.getElementById('loading-skel');
@@ -154,10 +150,10 @@ async function runAnalysis() {
         skel.style.display = 'block';
         skel.innerHTML = `
           <div style="padding: 40px 20px; text-align: center; color: #1e064b;">
-            <div style="font-size: 2.5rem; margin-bottom: 12px;">🌐</div>
-            <div style="font-weight: 700; font-size: 1.05rem; margin-bottom: 8px;">Ready to Analyze</div>
+            <div style="font-size: 2.5rem; margin-bottom: 12px;">🔒</div>
+            <div style="font-weight: 700; font-size: 1.05rem; margin-bottom: 8px;">Works on docusign.com only</div>
             <div style="font-size: 0.84rem; color: #666; line-height: 1.5; max-width: 340px; margin: 0 auto;">
-              Navigate to any live website (e.g., <strong>docusign.com</strong>, <strong>google.com</strong>) to inspect its SEO, AEO signals, keywords, and hreflang alternates.
+              SEO / AEO Analyzer only runs on <strong>*.docusign.com</strong> pages. Open a docusign.com page and click the extension again to analyze it. No code is injected into other sites.
             </div>
           </div>
         `;
@@ -214,7 +210,10 @@ async function runAnalysis() {
       return;
     }
 
-    displayData(injectionResults[0].result);
+    // Security layer: everything from the page is untrusted. Sanitize once, record suspicious patterns.
+    const flags = [];
+    const cleanData = window.SecurityLayer.sanitizePageData(injectionResults[0].result, flags);
+    displayData(cleanData, flags);
   } catch (err) {
     console.error('Failed to analyze the active tab.', err);
     const skel = document.getElementById('loading-skel');
@@ -695,7 +694,30 @@ function extractSEOData() {
   return data;
 }
 
-function displayData(data) {
+// Shows a notice when page values matched suspicious patterns. Built with textContent only.
+function renderSecurityNotice(flags) {
+  const oc = document.getElementById('overview-content');
+  if (!oc) return;
+  const old = document.getElementById('security-notice');
+  if (old) old.remove();
+  if (!flags || flags.length === 0) return;
+  const kinds = window.SecurityLayer.describeFlags(flags);
+  const box = document.createElement('div');
+  box.id = 'security-notice';
+  box.setAttribute('role', 'status');
+  box.style.cssText = 'margin:0 0 10px 0; padding:8px 10px; border-radius:8px; border:1px solid #f5c26b; background:#fff8e6; color:#6b4a00; font-size:0.75rem; line-height:1.4;';
+  const title = document.createElement('strong');
+  title.textContent = 'Security notice: suspicious patterns found in page data';
+  const detail = document.createElement('div');
+  detail.textContent = 'Values were sanitized and shown as plain text (not executed). Detected: ' + kinds.join(', ') + '. Sample fields: ' +
+    flags.slice(0, 5).map(function (f) { return f.path; }).join(', ') + (flags.length > 5 ? ' and ' + (flags.length - 5) + ' more' : '') + '.';
+  box.appendChild(title);
+  box.appendChild(detail);
+  oc.insertBefore(box, oc.firstChild);
+}
+
+function displayData(data, flags) {
+  renderSecurityNotice(flags || []);
   // Locale codes are restricted to a safe charset; alternates keep only http(s) URLs.
   data.lang = String(data.lang || '').replace(/[^A-Za-z0-9_-]/g, '');
   data.languages = (data.languages || [])
@@ -803,7 +825,7 @@ function displayData(data) {
         <div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <span style="background:#e8e4ff; color:#4b00ff; padding:3px 8px; border-radius:5px; font-weight:700; font-size:0.8rem;">
-              ${displayCurrentLocale}
+              ${escHtml(displayCurrentLocale)}
             </span>
             <span style="font-size:0.75rem; font-weight:600; color:#1e064b;">${escHtml(humanCurrentLocale)}</span>
           </div>
@@ -878,7 +900,7 @@ function displayData(data) {
   if (filterInput) {
     filterInput.value = '';
     filterInput.oninput = () => {
-      const q = filterInput.value.toLowerCase().trim();
+      const q = window.SecurityLayer.cleanInput(filterInput.value).toLowerCase();
       const cards = langContainer.querySelectorAll('.lang-item-card');
       cards.forEach(card => {
         const text = card.getAttribute('data-search') || '';
@@ -950,11 +972,11 @@ function displayData(data) {
       }
 
       cardsHtml += `
-        <div class="lang-item-card ${isCurrent ? 'is-current' : ''}" data-search="${langCode} ${humanName} ${escHtml(item.href)}">
+        <div class="lang-item-card ${isCurrent ? 'is-current' : ''}" data-search="${escHtml(langCode)} ${escHtml(humanName)} ${escHtml(item.href)}">
           <div class="lang-item-header">
             <div class="lang-item-info">
-              <span class="lang-tag-pill ${isDefault ? 'is-default' : ''}">${langCode}</span>
-              <span class="lang-human-name">${humanName}</span>
+              <span class="lang-tag-pill ${isDefault ? 'is-default' : ''}">${escHtml(langCode)}</span>
+              <span class="lang-human-name">${escHtml(humanName)}</span>
               ${badgeHtml}
             </div>
             <div class="lang-item-actions">
@@ -963,7 +985,7 @@ function displayData(data) {
             </div>
           </div>
           <div class="lang-item-url">
-            <a href="${escHtml(item.href)}" target="_blank" rel="noopener noreferrer">${escHtml(item.href)}</a>
+            <a href="${escHtml(safeHttpUrl(item.href))}" target="_blank" rel="noopener noreferrer">${escHtml(item.href)}</a>
           </div>
         </div>
       `;
@@ -1038,8 +1060,8 @@ function renderScorecard(containerId, title, scoreData) {
 
   let html = `
     <div class="aeo-score-summary">
-      <div class="aeo-score-label">${title}</div>
-      <div class="aeo-score-big" style="color:${totalColor};">${scoreData.score}/100</div>
+      <div class="aeo-score-label">${escHtml(title)}</div>
+      <div class="aeo-score-big" style="color:${escHtml(totalColor)};">${escHtml(scoreData.score)}/100</div>
     </div>
   `;
 
@@ -1051,16 +1073,16 @@ function renderScorecard(containerId, title, scoreData) {
       <div class="aeo-category" data-idx="${index}">
         <button class="aeo-cat-header" type="button" aria-expanded="false" aria-controls="${checksId}">
           <span>
-            <span class="aeo-cat-name">${category.name}</span>
-            <span class="aeo-cat-sub">${passed}/5 checks passed</span>
+            <span class="aeo-cat-name">${escHtml(category.name)}</span>
+            <span class="aeo-cat-sub">${escHtml(passed)}/5 checks passed</span>
           </span>
           <span class="aeo-cat-right">
-            <span class="aeo-cat-score" style="color:${color};">${category.score}/20</span>
-            <span class="aeo-chevron" style="color:${color};" aria-hidden="true">▶</span>
+            <span class="aeo-cat-score" style="color:${escHtml(color)};">${escHtml(category.score)}/20</span>
+            <span class="aeo-chevron" style="color:${escHtml(color)};" aria-hidden="true">▶</span>
           </span>
         </button>
         <div class="aeo-progress" aria-hidden="true">
-          <div class="aeo-progress-bar" style="width:0; background:${color};" data-w="${category.score * 5}"></div>
+          <div class="aeo-progress-bar" style="width:0; background:${escHtml(color)};" data-w="${category.score * 5}"></div>
         </div>
         <div class="aeo-checks" id="${checksId}" aria-hidden="true">
           ${category.checks.map(check => `
@@ -1068,7 +1090,7 @@ function renderScorecard(containerId, title, scoreData) {
               <span class="aeo-check-icon" style="color:${check.pass ? '#008f39' : '#c5221f'};" aria-hidden="true">
                 ${check.pass ? '✓' : '✗'}
               </span>
-              <span>${check.label}</span>
+              <span>${escHtml(check.label)}</span>
             </div>
           `).join('')}
         </div>
@@ -1124,7 +1146,7 @@ function renderKeywordsData(data) {
       const emptyMsg = currentView === 'meta'
         ? 'No <meta name="keywords"> tag found on this page.'
         : 'No keywords detected in this category.';
-      listContainer.innerHTML = `<div style="padding:16px; text-align:center; color:#888; font-size:0.8rem;">${emptyMsg}</div>`;
+      listContainer.innerHTML = `<div style="padding:16px; text-align:center; color:#888; font-size:0.8rem;">${escHtml(emptyMsg)}</div>`;
       return;
     }
 
@@ -1143,8 +1165,8 @@ function renderKeywordsData(data) {
             </div>
           </div>
           <div class="kw-stats">
-            <span class="kw-count">${item.count}×</span>
-            <span class="kw-density">${item.density}%</span>
+            <span class="kw-count">${escHtml(item.count)}×</span>
+            <span class="kw-density">${escHtml(item.density)}%</span>
           </div>
         </div>
       `;
@@ -1164,7 +1186,7 @@ function renderKeywordsData(data) {
 
   if (tableFilter) {
     tableFilter.oninput = () => {
-      const q = tableFilter.value.toLowerCase().trim();
+      const q = window.SecurityLayer.cleanInput(tableFilter.value).toLowerCase();
       const rows = listContainer ? listContainer.querySelectorAll('.kw-row') : [];
       rows.forEach(r => {
         const text = r.getAttribute('data-search') || '';
@@ -1175,7 +1197,7 @@ function renderKeywordsData(data) {
 
   function evaluateTarget() {
     if (!targetInput || !targetResult) return;
-    const val = targetInput.value.trim();
+    const val = window.SecurityLayer.cleanInput(targetInput.value);
     if (!val) {
       targetResult.style.display = 'none';
       return;
@@ -1205,11 +1227,11 @@ function renderKeywordsData(data) {
     if (density === 0) {
       densityBadge = '<span style="color:#d93025; font-weight:700;">Missing on page (0%)</span>';
     } else if (density >= 0.5 && density <= 2.5) {
-      densityBadge = `<span style="color:#00c853; font-weight:700;">Optimal density (${density}%)</span>`;
+      densityBadge = `<span style="color:#00c853; font-weight:700;">Optimal density (${escHtml(density)}%)</span>`;
     } else if (density > 2.5) {
-      densityBadge = `<span style="color:#f57c00; font-weight:700;">High density (${density}%) — monitor for stuffing</span>`;
+      densityBadge = `<span style="color:#f57c00; font-weight:700;">High density (${escHtml(density)}%) — monitor for stuffing</span>`;
     } else {
-      densityBadge = `<span style="color:#4b00ff; font-weight:700;">Low density (${density}%)</span>`;
+      densityBadge = `<span style="color:#4b00ff; font-weight:700;">Low density (${escHtml(density)}%)</span>`;
     }
 
     targetResult.style.display = 'block';
@@ -1228,7 +1250,7 @@ function renderKeywordsData(data) {
           <span class="zone-chip ${inFirst100 ? 'checked' : 'unchecked'}">${inFirst100 ? '✓' : '✗'} 1st 100 words</span>
         </div>
         <div style="font-size:0.75rem; color:#555;">
-          Appears <strong>${count}</strong> time${count === 1 ? '' : 's'} across visible page body text.
+          Appears <strong>${escHtml(count)}</strong> time${count === 1 ? '' : 's'} across visible page body text.
         </div>
       </div>
     `;
@@ -1266,13 +1288,13 @@ function exportReport() {
   const scoreCategories = (scoreData) => scoreData.categories.map(category => `
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <strong style="color:#1e064b;">${category.name}</strong>
-        <strong style="color:${catColor(category.score)}; font-size:1.1rem;">${category.score}/20</strong>
+        <strong style="color:#1e064b;">${escHtml(category.name)}</strong>
+        <strong style="color:${catColor(category.score)}; font-size:1.1rem;">${escHtml(category.score)}/20</strong>
       </div>
       ${category.checks.map(check => `
         <div class="aeo-check-row">
           <span style="color:${check.pass ? '#00c853' : '#d93025'}; font-weight:bold;">${check.pass ? '✓' : '✗'}</span>
-          <span style="color:${check.pass ? '#1e064b' : '#888'};">${check.label}</span>
+          <span style="color:${check.pass ? '#1e064b' : '#888'};">${escHtml(check.label)}</span>
         </div>
       `).join('')}
     </div>
@@ -1319,9 +1341,9 @@ function exportReport() {
   <div class="header-banner">
     ${logo}
     <div class="report-title">SEO & AEO Analysis Report</div>
-    <div class="meta-line"><strong>URL:</strong> <a href="${escHtml(data.url)}">${escHtml(data.url)}</a></div>
+    <div class="meta-line"><strong>URL:</strong> <a href="${escHtml(safeHttpUrl(data.url))}">${escHtml(data.url)}</a></div>
     <div class="meta-line"><strong>Page Title:</strong> ${escHtml(data.title || 'N/A')}</div>
-    <div class="meta-line"><strong>Detected Locale:</strong> ${escHtml(data.lang || 'N/A')} (${escHtml(getLanguageName(data.lang))}) &bull; <strong>Source:</strong> ${escHtml(data.localeSource || 'N/A')} &bull; <strong>Generated:</strong> ${exportDate}</div>
+    <div class="meta-line"><strong>Detected Locale:</strong> ${escHtml(data.lang || 'N/A')} (${escHtml(getLanguageName(data.lang))}) &bull; <strong>Source:</strong> ${escHtml(data.localeSource || 'N/A')} &bull; <strong>Generated:</strong> ${escHtml(exportDate)}</div>
   </div>
 
   <div class="container">
@@ -1331,11 +1353,11 @@ function exportReport() {
       <div class="grid-2">
         <div class="card" style="text-align:center;">
           <div class="label">On-page SEO score</div>
-          <div class="aeo-score-big" style="color:${totalColor(data.seo.score)}">${data.seo.score}/100</div>
+          <div class="aeo-score-big" style="color:${totalColor(data.seo.score)}">${escHtml(data.seo.score)}/100</div>
         </div>
         <div class="card" style="text-align:center;">
           <div class="label">AEO score</div>
-          <div class="aeo-score-big" style="color:${totalColor(data.aeo.score)}">${data.aeo.score}/100</div>
+          <div class="aeo-score-big" style="color:${totalColor(data.aeo.score)}">${escHtml(data.aeo.score)}/100</div>
         </div>
       </div>
       <p style="font-size:0.82rem; color:#666; margin:0 0 12px;">Checklist scores are directional page audits, not search-ranking predictions.</p>
@@ -1379,7 +1401,7 @@ function exportReport() {
             <div class="stat-label">Unique Terms</div>
           </div>
           <div class="stat-box">
-            <div class="stat-num">${data.keywordsData.metaCount}</div>
+            <div class="stat-num">${escHtml(data.keywordsData.metaCount)}</div>
             <div class="stat-label">Meta Keywords</div>
           </div>
         </div>
@@ -1396,8 +1418,8 @@ function exportReport() {
             ${data.keywordsData.topSingles.slice(0, 15).map(k => `
               <tr>
                 <td><strong>${escHtml(k.word)}</strong></td>
-                <td>${k.count}×</td>
-                <td>${k.density}%</td>
+                <td>${escHtml(k.count)}×</td>
+                <td>${escHtml(k.density)}%</td>
                 <td>
                   ${k.inTitle ? '<span style="background:#00c853; color:#fff; padding:1px 4px; border-radius:3px; font-size:0.7rem; margin-right:3px;">Title</span>' : ''}
                   ${k.inDesc ? '<span style="background:#00c853; color:#fff; padding:1px 4px; border-radius:3px; font-size:0.7rem; margin-right:3px;">Desc</span>' : ''}
@@ -1430,18 +1452,18 @@ function exportReport() {
         <div class="card">
           <div class="label" style="margin-bottom:8px;">Links Summary</div>
           <div class="grid-2">
-            <div class="stat-box"><div class="stat-num">${data.links.total}</div><div class="stat-label">Total</div></div>
-            <div class="stat-box"><div class="stat-num">${data.links.unique}</div><div class="stat-label">Unique</div></div>
-            <div class="stat-box"><div class="stat-num">${data.links.internal}</div><div class="stat-label">Internal</div></div>
-            <div class="stat-box"><div class="stat-num">${data.links.external}</div><div class="stat-label">External</div></div>
+            <div class="stat-box"><div class="stat-num">${escHtml(data.links.total)}</div><div class="stat-label">Total</div></div>
+            <div class="stat-box"><div class="stat-num">${escHtml(data.links.unique)}</div><div class="stat-label">Unique</div></div>
+            <div class="stat-box"><div class="stat-num">${escHtml(data.links.internal)}</div><div class="stat-label">Internal</div></div>
+            <div class="stat-box"><div class="stat-num">${escHtml(data.links.external)}</div><div class="stat-label">External</div></div>
           </div>
         </div>
         <div class="card">
           <div class="label" style="margin-bottom:8px;">Images Summary</div>
           <div class="grid-3">
-            <div class="stat-box"><div class="stat-num">${data.images.total}</div><div class="stat-label">Total</div></div>
-            <div class="stat-box"><div class="stat-num" style="color:${data.images.noAlt === 0 ? '#00c853' : '#d93025'}">${data.images.noAlt}</div><div class="stat-label">No Alt</div></div>
-            <div class="stat-box"><div class="stat-num" style="color:${data.images.noTitle === 0 ? '#00c853' : '#d93025'}">${data.images.noTitle}</div><div class="stat-label">No Title</div></div>
+            <div class="stat-box"><div class="stat-num">${escHtml(data.images.total)}</div><div class="stat-label">Total</div></div>
+            <div class="stat-box"><div class="stat-num" style="color:${data.images.noAlt === 0 ? '#00c853' : '#d93025'}">${escHtml(data.images.noAlt)}</div><div class="stat-label">No Alt</div></div>
+            <div class="stat-box"><div class="stat-num" style="color:${data.images.noTitle === 0 ? '#00c853' : '#d93025'}">${escHtml(data.images.noTitle)}</div><div class="stat-label">No Title</div></div>
           </div>
         </div>
       </div>
@@ -1465,7 +1487,7 @@ function exportReport() {
               <tr>
                 <td><span style="background:#e8e4ff; color:#4b00ff; padding:2px 6px; border-radius:4px; font-weight:700; font-size:0.75rem;">${l.lang.toUpperCase()}</span></td>
                 <td>${getLanguageName(l.lang)}</td>
-                <td><a href="${escHtml(l.href)}" style="color:#4b00ff; text-decoration:none; font-size:0.8rem;">${escHtml(l.href)}</a></td>
+                <td><a href="${escHtml(safeHttpUrl(l.href))}" style="color:#4b00ff; text-decoration:none; font-size:0.8rem;">${escHtml(l.href)}</a></td>
               </tr>
             `).join('')}
           </tbody>
@@ -1488,7 +1510,7 @@ function exportReport() {
       <div class="section-title">AEO (Answer Engine Optimization)</div>
       <div class="card" style="text-align:center; padding:20px;">
         <div class="label">Overall AEO Score</div>
-        <div class="aeo-score-big" style="color:${totalColor(data.aeo.score)}">${data.aeo.score}/100</div>
+        <div class="aeo-score-big" style="color:${totalColor(data.aeo.score)}">${escHtml(data.aeo.score)}/100</div>
       </div>
       <div class="grid-2">
         ${scoreCategories(data.aeo)}
@@ -1513,48 +1535,3 @@ function downloadFile(filename, content, mimeType) {
   URL.revokeObjectURL(url);
 }
 
-// QA: run window._qaTest() in DevTools console
-window._qaTest = function () {
-  const results = [];
-  const pass = (label) => results.push({ label, ok: true });
-  const fail = (label, reason) => results.push({ label, ok: false, reason });
-
-  const tabs = ['overview', 'keywords', 'headings', 'links', 'images', 'social', 'languages', 'accessibility'];
-  tabs.forEach(id => {
-    document.getElementById(id) ? pass(`Tab content #${id} exists`) : fail(`Tab content #${id} exists`, 'element missing');
-  });
-
-  const tabBtns = document.querySelectorAll('.tab-btn');
-  tabBtns.length >= 8 ? pass('8+ tab buttons rendered') : fail('8+ tab buttons rendered', `only ${tabBtns.length} found`);
-
-  const aeoContainer = document.getElementById('aeo-categories');
-  aeoContainer ? pass('AEO container exists') : fail('AEO container exists', 'element missing');
-
-  const seoContainer = document.getElementById('seo-categories');
-  seoContainer ? pass('SEO score container exists') : fail('SEO score container exists', 'element missing');
-
-  const scoreTab = document.querySelector('.tab-btn[data-target="accessibility"]');
-  scoreTab && scoreTab.textContent.trim() === 'Scores'
-    ? pass('Combined score tab is labeled')
-    : fail('Combined score tab is labeled', 'expected Scores tab');
-
-  ['seo-overview-score', 'aeo-overview-score'].every(id => document.getElementById(id))
-    ? pass('SEO and AEO overview scores exist')
-    : fail('SEO and AEO overview scores exist', 'score element missing');
-
-  const exportBtn = document.getElementById('export-html');
-  exportBtn ? pass('Export button exists') : fail('Export button exists', 'missing');
-
-  const langSelector = document.getElementById('lang-selector');
-  langSelector ? pass('Language selector exists') : fail('Language selector exists', 'missing');
-
-  const passed = results.filter(r => r.ok).length;
-  const failed = results.filter(r => !r.ok);
-  console.group(`%c QA Results: ${passed}/${results.length} passed`, `color: ${failed.length ? '#d93025' : '#00c853'}; font-weight:bold;`);
-  results.forEach(r => {
-    if (r.ok) console.log(`%c ✓ ${r.label}`, 'color:#00c853');
-    else console.log(`%c ✗ ${r.label}: ${r.reason}`, 'color:#d93025');
-  });
-  console.groupEnd();
-  return { passed, total: results.length, failed };
-};
