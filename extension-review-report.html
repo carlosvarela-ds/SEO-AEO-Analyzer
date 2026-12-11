@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CWS Review Report — SEO / AEO Analyzer</title>
+    <style>
+      body {
+        font-family: -apple-system, system-ui, sans-serif;
+        max-width: 800px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        color: #1a1a1a;
+        line-height: 1.6;
+      }
+      h1 { border-bottom: 2px solid #e5e7eb; padding-bottom: 0.5rem; }
+      h2 { margin-top: 2rem; }
+      table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+      th, td { border: 1px solid #e5e7eb; padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
+      th { background: #f9fafb; }
+      .critical { color: #dc2626; font-weight: bold; }
+      .high { color: #ea580c; font-weight: bold; }
+      .medium { color: #ca8a04; }
+      .pass { color: #16a34a; }
+      .fixed { color: #16a34a; font-weight: bold; }
+      code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 3px; font-size: 0.9em; }
+      pre { background: #f3f4f6; padding: 1rem; border-radius: 6px; overflow-x: auto; }
+      .verdict-pass { background: #dcfce7; padding: 1rem; border-radius: 8px; }
+      .verdict-fail { background: #fef2f2; padding: 1rem; border-radius: 8px; }
+      .verdict-warn { background: #fefce8; padding: 1rem; border-radius: 8px; }
+      .footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 0.85em; }
+    </style>
+  </head>
+  <body>
+    <h1>Chrome Web Store Review Report</h1>
+
+    <p>
+      <strong>Extension</strong>: SEO / AEO Analyzer (v4.0.0)<br />
+      <strong>Scanned</strong>: 2026-12-10<br />
+      <strong>Source</strong>: <code>main/SEO-AEO-Analyzer/</code> (git repo, latest commits)
+    </p>
+
+    <div class="verdict-warn">
+      <strong>Verdict: NEEDS FIXES</strong><br />
+      No CRITICAL issues. One HIGH issue is still open (missing privacy policy file), and one HIGH process risk
+      (stale <code>src/</code> copy) must be resolved before packaging.
+    </div>
+
+    <h2>Summary</h2>
+    <table>
+      <tr><th>Severity</th><th>Count</th></tr>
+      <tr><td class="critical">CRITICAL</td><td>0</td></tr>
+      <tr><td class="high">HIGH</td><td>2 open, 1 fixed in this pass</td></tr>
+      <tr><td class="medium">MEDIUM</td><td>3</td></tr>
+      <tr><td class="pass">PASS</td><td>10</td></tr>
+    </table>
+
+    <h2>Changes Applied in This Pass</h2>
+    <table>
+      <tr><th>Change</th><th>Files</th></tr>
+      <tr>
+        <td>Host permissions narrowed to <code>*://*.docusign.com/*</code>. The broad <code>&lt;all_urls&gt;</code> entry was removed.</td>
+        <td><code>manifest.json</code></td>
+      </tr>
+      <tr>
+        <td>
+          Analysis now runs only when the active tab hostname is <code>docusign.com</code> or ends in <code>.docusign.com</code>.
+          On any other page the popup shows a warning card ("Works on docusign.com only") and returns before
+          <code>chrome.scripting.executeScript</code>, so no code is injected into other sites.
+        </td>
+        <td><code>popup.js</code> (<code>runAnalysis</code>)</td>
+      </tr>
+    </table>
+    <p>Both files pass validation: manifest JSON parses, <code>popup.js</code> passes <code>node --check</code>. Changes are uncommitted.</p>
+
+    <h2>Issues Found</h2>
+
+    <h3>1. Excessive host permissions <span class="fixed">(FIXED)</span></h3>
+    <table>
+      <tr><td><strong>Severity</strong></td><td class="high">HIGH (was)</td></tr>
+      <tr><td><strong>Code</strong></td><td>Purple Potassium</td></tr>
+      <tr><td><strong>Root Cause</strong></td><td><code>&lt;all_urls&gt;</code> granted read access to every site, but the analysis only needs docusign.com pages.</td></tr>
+      <tr><td><strong>File(s)</strong></td><td><code>manifest.json:11-13</code></td></tr>
+    </table>
+    <p><strong>What was wrong:</strong> Permissions were broader than the single purpose required.</p>
+    <p><strong>Resolution:</strong> <code>&lt;all_urls&gt;</code> removed; host access limited to <code>*://*.docusign.com/*</code>.</p>
+
+    <h3>2. Privacy policy file referenced but not present in repo</h3>
+    <table>
+      <tr><td><strong>Severity</strong></td><td class="high">HIGH</td></tr>
+      <tr><td><strong>Code</strong></td><td>Purple Lithium</td></tr>
+      <tr><td><strong>Root Cause</strong></td><td>
+        The store listing draft (<code>src/CHROMEWEBSTORE.md</code>) sets the Privacy Policy URL to
+        <code>github.com/carlosvarela/SEO_AEO_Analyzer/blob/main/PRIVACY.md</code>, but this checkout has no <code>PRIVACY.md</code>.
+        The code does not transmit or store data (no <code>fetch</code>, <code>XMLHttpRequest</code>, <code>chrome.storage</code>, or cookies), but the listing still requires a live policy URL.
+      </td></tr>
+      <tr><td><strong>File(s)</strong></td><td><code>src/CHROMEWEBSTORE.md</code> (Privacy Policy URL)</td></tr>
+    </table>
+    <p><strong>What's wrong:</strong> The policy URL in the listing has no matching file in this repo, so it will likely be a dead link at submission.</p>
+    <p><strong>How to fix:</strong></p>
+    <ol>
+      <li>Add a <code>PRIVACY.md</code> to the repo root stating that page data is processed locally and nothing is transmitted, stored, or sold.</li>
+      <li>Confirm the URL resolves on the public GitHub repo before submission.</li>
+      <li>Enter the same URL in the Chrome Developer Dashboard privacy tab.</li>
+    </ol>
+
+    <h3>3. Stale <code>src/</code> copy would be packaged</h3>
+    <table>
+      <tr><td><strong>Severity</strong></td><td class="high">HIGH (process risk)</td></tr>
+      <tr><td><strong>Code</strong></td><td>No CWS code; this is a packaging risk</td></tr>
+      <tr><td><strong>Root Cause</strong></td><td>
+        <code>src/package-extension.sh</code> zips the <code>src/</code> folder. That copy is older than <code>main/SEO-AEO-Analyzer/</code>:
+        it lacks the escaping and URL-sanitization commits, still has <code>&lt;all_urls&gt;</code>, and
+        <code>popup.html</code> differs (line 531 color). Submitting from <code>src/</code> would ship the unsanitized version.
+      </td></tr>
+      <tr><td><strong>File(s)</strong></td><td><code>src/popup.js</code>, <code>src/manifest.json</code>, <code>src/package-extension.sh</code></td></tr>
+    </table>
+    <p><strong>How to fix:</strong></p>
+    <ol>
+      <li>Sync the changed files into <code>src/</code> (or point the packaging script at <code>main/SEO-AEO-Analyzer/</code>).</li>
+      <li>Re-run packaging and diff the resulting ZIP against the repo before upload.</li>
+    </ol>
+
+    <h3>4. Store screenshots not verified</h3>
+    <table>
+      <tr><td><strong>Severity</strong></td><td class="medium">MEDIUM</td></tr>
+      <tr><td><strong>Code</strong></td><td>Yellow Zinc (metadata)</td></tr>
+      <tr><td><strong>Root Cause</strong></td><td>The listing draft references store assets (<code>store-assets/</code> is excluded from packaging), but no screenshots are in this checkout. Icons 16/32/48/128 are present.</td></tr>
+      <tr><td><strong>File(s)</strong></td><td><code>src/CHROMEWEBSTORE.md</code></td></tr>
+    </table>
+    <p><strong>How to fix:</strong> Add 1–5 screenshots (1280×800 or 640×400) of docusign.com analysis, and confirm they exist before submission.</p>
+
+    <h3>5. Debug hook shipped in production code</h3>
+    <table>
+      <tr><td><strong>Severity</strong></td><td class="medium">MEDIUM</td></tr>
+      <tr><td><strong>Code</strong></td><td>Nit (no CWS violation)</td></tr>
+      <tr><td><strong>Root Cause</strong></td><td><code>window._qaTest</code> is defined in the shipped popup script.</td></tr>
+      <tr><td><strong>File(s)</strong></td><td><code>popup.js:1517</code></td></tr>
+    </table>
+    <p><strong>How to fix:</strong> Gate it behind a dev build flag or remove it before packaging.</p>
+
+    <h3>6. Some <code>innerHTML</code> interpolations not traced</h3>
+    <table>
+      <tr><td><strong>Severity</strong></td><td class="medium">MEDIUM</td></tr>
+      <tr><td><strong>Code</strong></td><td>Not a CWS code; defense in depth</td></tr>
+      <tr><td><strong>Root Cause</strong></td><td>
+        <code>popup.js:868</code> (<code>selfRefHtml</code>, <code>xDefaultHtml</code>) and <code>popup.js:1127</code> (<code>emptyMsg</code>) interpolate values directly into <code>innerHTML</code>.
+        I did not trace whether those values can contain page-controlled text.
+      </td></tr>
+      <tr><td><strong>File(s)</strong></td><td><code>popup.js:868</code>, <code>popup.js:1127</code></td></tr>
+    </table>
+    <p><strong>How to fix:</strong> Wrap any page-derived value in <code>escHtml()</code>, or use <code>textContent</code>.</p>
+
+    <h2>Passed Checks</h2>
+    <ul>
+      <li class="pass">✔ No remote code execution (no <code>eval</code>, <code>new Function</code>, or remote script tags)</li>
+      <li class="pass">✔ No code obfuscation (no <code>atob</code>/<code>btoa</code>, <code>fromCharCode</code>, or hex-escaped payloads)</li>
+      <li class="pass">✔ No cryptocurrency mining or copyright-circumvention patterns</li>
+      <li class="pass">✔ No insecure HTTP data transmission (<code>http://</code> hits are SVG namespaces and URL checks only)</li>
+      <li class="pass">✔ No network calls or storage of user data (no <code>fetch</code>, <code>chrome.storage</code>, <code>identity</code>, <code>cookies</code>, or <code>history</code>)</li>
+      <li class="pass">✔ No affiliate, ad, or analytics trackers</li>
+      <li class="pass">✔ Single purpose: SEO/AEO analysis of the current page</li>
+      <li class="pass">✔ Minimum functionality: full popup UI with tabs and scorecards</li>
+      <li class="pass">✔ Manifest metadata present (name, description, version, icons 16/32/48/128)</li>
+      <li class="pass">✔ Permissions now match use: <code>tabs</code> (tab query and navigation), <code>scripting</code> (page analysis), <code>activeTab</code>, and docusign.com host access only</li>
+    </ul>
+
+    <h2>Next Steps</h2>
+    <ol>
+      <li>Add <code>PRIVACY.md</code> and confirm the URL resolves (Issue 2).</li>
+      <li>Sync <code>src/</code> with the repo and re-package (Issue 3).</li>
+      <li>Add store screenshots (Issue 4), remove or gate <code>_qaTest</code> (Issue 5), and escape the remaining <code>innerHTML</code> values (Issue 6).</li>
+      <li>Test the new docusign-only gate: load the unpacked extension, open a non-docusign page (expect the warning card, no injection), then a docusign.com page (expect analysis).</li>
+      <li>Re-run this review and submit.</li>
+    </ol>
+
+    <div class="footer">
+      Generated by extension-review skill. Reference: <a href="https://developer.chrome.com/docs/webstore/troubleshooting">Chrome Web Store troubleshooting</a>.
+    </div>
+  </body>
+</html>
